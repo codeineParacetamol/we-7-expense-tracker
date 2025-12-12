@@ -156,7 +156,7 @@ const LoginPage = ({ onGoogleLogin, error }) => {
         {/* Header */}
         <div className="text-center space-y-2">
           <h1 className="text-5xl md:text-6xl font-black tracking-tighter leading-none">
-            DEBT<span className="text-[#FF0055]">_</span>ROTATION
+            WE<span className="text-[#FF0055]">_</span>7
           </h1>
           <p className="font-bold text-gray-500 tracking-widest uppercase">Group Expense Equalizer</p>
         </div>
@@ -460,7 +460,7 @@ export default function App() {
                <button onClick={handleLogout} className="md:hidden text-xs font-bold underline text-red-500">SIGN OUT</button>
             </div>
             <h1 className="text-4xl md:text-6xl font-black tracking-tighter leading-none">
-              DEBT<span className="text-[#FF0055]">_</span>ROTATION
+              WE_7<span className="text-[#FF0055]">_</span>ROTATION
             </h1>
             <p className="font-bold text-gray-500 mt-2">GROUP EXPENSE EQUALIZER PROTOCOL</p>
           </div>
