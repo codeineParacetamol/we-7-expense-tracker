@@ -227,6 +227,7 @@ export default function App() {
     message: '', 
     onConfirm: () => {} 
   });
+  const [expandedTxnId, setExpandedTxnId] = useState(null);
 
   // Form State
   const [payerId, setPayerId] = useState(FRIENDS[0].id);
@@ -653,68 +654,90 @@ export default function App() {
                  transactions.map(txn => {
                    const payer = FRIENDS.find(f => f.id === txn.payerId);
                    const isVoid = txn.status === 'void';
+                   const isExpanded = expandedTxnId === txn.id;
 
                    return (
                      <div 
                         key={txn.id} 
+                        onClick={() => setExpandedTxnId(isExpanded ? null : txn.id)}
                         className={`
-                          group relative border-2 p-4 flex items-center justify-between transition-all
+                          group relative border-2 p-4 transition-all cursor-pointer
                           ${isVoid 
                             ? 'bg-gray-100 border-gray-300 opacity-60' 
                             : 'bg-white border-black hover:translate-x-1'
                           }
                         `}
                       >
-                       <div className="flex items-center gap-4">
-                         <div className={`
-                            w-12 h-12 flex items-center justify-center border-2 text-2xl
-                            ${isVoid ? 'bg-gray-200 border-gray-400 grayscale' : 'bg-[#F4F4F0] border-black'}
-                         `}>
-                           {payer?.emoji}
+                       <div className="flex items-center justify-between">
+                         <div className="flex items-center gap-4">
+                           <div className={`
+                              w-12 h-12 flex items-center justify-center border-2 text-2xl
+                              ${isVoid ? 'bg-gray-200 border-gray-400 grayscale' : 'bg-[#F4F4F0] border-black'}
+                           `}>
+                             {payer?.emoji}
+                           </div>
+                           <div>
+                             <div className={`font-bold uppercase text-sm leading-tight ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
+                               {txn.description} {isVoid && <span className="text-red-500 ml-2 no-underline">[VOID]</span>}
+                             </div>
+                             <div className="text-xs text-gray-500 font-bold mt-1">
+                               PAID BY {payer?.name} FOR {txn.attendeeIds?.length} PPL
+                             </div>
+                             {txn.creatorName && (
+                               <div className="text-[10px] text-gray-400 font-bold mt-0.5 uppercase">
+                                 ENTERED BY: {txn.creatorName}
+                               </div>
+                             )}
+                           </div>
                          </div>
-                         <div>
-                           <div className={`font-bold uppercase text-sm leading-tight ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
-                             {txn.description} {isVoid && <span className="text-red-500 ml-2 no-underline">[VOID]</span>}
+                         
+                         <div className="flex items-center gap-4">
+                           <div className={`text-xl font-black ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
+                             ${txn.amount.toFixed(2)}
                            </div>
-                           <div className="text-xs text-gray-500 font-bold mt-1">
-                             PAID BY {payer?.name} FOR {txn.attendeeIds?.length} PPL
+                           
+                           {/* Action Buttons */}
+                           <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                             <button 
+                               onClick={() => handleToggleStatus(txn.id, txn.status)}
+                               className={`
+                                 p-2 transition-colors
+                                 ${isVoid ? 'text-gray-400 hover:text-green-600' : 'text-gray-300 hover:text-black'}
+                               `}
+                               title={isVoid ? "Restore Transaction" : "Revert/Void Transaction"}
+                             >
+                               {isVoid ? <RefreshCw size={16} /> : <RotateCcw size={16} />}
+                             </button>
+                             {!isVoid && (
+                               <button 
+                                 onClick={() => handleDelete(txn.id)}
+                                 className="text-gray-300 hover:text-red-500 transition-colors p-2"
+                                 title="Permanently Delete"
+                               >
+                                 <Trash2 size={16} />
+                               </button>
+                             )}
                            </div>
-                           {txn.creatorName && (
-                              <div className="text-[10px] text-gray-400 font-bold mt-0.5 uppercase">
-                                ENTERED BY: {txn.creatorName}
-                              </div>
-                           )}
                          </div>
                        </div>
                        
-                       <div className="flex items-center gap-4">
-                         <div className={`text-xl font-black ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
-                           ${txn.amount.toFixed(2)}
+                       {/* Expanded Details */}
+                       {isExpanded && (
+                         <div className="mt-4 pt-4 border-t-2 border-dashed border-gray-200 animate-in slide-in-from-top-2">
+                           <div className="text-xs font-black uppercase text-gray-400 mb-2">Split Between:</div>
+                           <div className="flex flex-wrap gap-2">
+                             {txn.attendeeIds.map(id => {
+                               const attendee = FRIENDS.find(f => f.id === id);
+                               return (
+                                 <span key={id} className="inline-flex items-center gap-1 bg-[#F4F4F0] border border-black px-2 py-1 text-xs font-bold rounded-sm">
+                                   <span>{attendee?.emoji}</span>
+                                   <span>{attendee?.name}</span>
+                                 </span>
+                               );
+                             })}
+                           </div>
                          </div>
-                         
-                         {/* Action Buttons */}
-                         <div className="flex gap-1">
-                           <button 
-                             onClick={() => handleToggleStatus(txn.id, txn.status)}
-                             className={`
-                               p-2 transition-colors
-                               ${isVoid ? 'text-gray-400 hover:text-green-600' : 'text-gray-300 hover:text-black'}
-                             `}
-                             title={isVoid ? "Restore Transaction" : "Revert/Void Transaction"}
-                           >
-                             {isVoid ? <RefreshCw size={16} /> : <RotateCcw size={16} />}
-                           </button>
-                           {!isVoid && (
-                             <button 
-                               onClick={() => handleDelete(txn.id)}
-                               className="text-gray-300 hover:text-red-500 transition-colors p-2"
-                               title="Permanently Delete"
-                             >
-                               <Trash2 size={16} />
-                             </button>
-                           )}
-                         </div>
-                       </div>
+                       )}
                      </div>
                    );
                  })
