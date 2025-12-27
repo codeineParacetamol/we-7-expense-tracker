@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Trash2, Plus, TrendingDown, TrendingUp, Users, DollarSign, Activity, AlertTriangle, WifiOff, RotateCcw, RefreshCw, X, LogOut, Shield } from 'lucide-react';
+import { Trash2, Plus, TrendingDown, TrendingUp, Users, DollarSign, Activity, AlertTriangle, WifiOff, RotateCcw, RefreshCw, X, LogOut, Shield, CheckCircle, Clock } from 'lucide-react';
 import { initializeApp } from 'firebase/app';
 import { 
   getAuth, 
@@ -54,13 +54,13 @@ const ALLOWED_EMAILS = [
 ];
 
 const FRIENDS = [
-  { id: 'u1', name: 'INSHAF', emoji: '🤖' },
-  { id: 'u2', name: 'AADHIL', emoji: '🥷' },
-  { id: 'u3', name: 'SABITH', emoji: '👽' },
-  { id: 'u4', name: 'AATHIF', emoji: '👻' },
-  { id: 'u5', name: 'ATHEEK', emoji: '👾' },
-  { id: 'u6', name: 'NAFAS', emoji: '📼' },
-  { id: 'u7', name: 'SHIRAF', emoji: '⚡' },
+  { id: 'u1', name: 'INSHAF', emoji: '🤖', email: 'amdinshaf@gmail.com' },
+  { id: 'u2', name: 'AADHIL', emoji: '🥷', email: 'adl.slme22@gmail.com' },
+  { id: 'u3', name: 'SABITH', emoji: '👽', email: 'sabithmohamed22@gmail.com' },
+  { id: 'u4', name: 'AATHIF', emoji: '👻', email: null},
+  { id: 'u5', name: 'ATHEEK', emoji: '👾', email: 'ahmadhatheek@gmail.com' },
+  { id: 'u6', name: 'NAFAS', emoji: '📼', email: 'battlogic.nafas@gmail.com' },
+  { id: 'u7', name: 'SHIRAF', emoji: '⚡', email: null },
 ];
 
 // --- COMPONENTS ---
@@ -311,8 +311,8 @@ export default function App() {
     FRIENDS.forEach(f => bals[f.id] = 0);
     
     transactions.forEach(txn => {
-      // SKIP VOIDED TRANSACTIONS
-      if (txn.status === 'void') return;
+      // SKIP VOIDED OR PENDING TRANSACTIONS
+      if (txn.status === 'void' || txn.status === 'pending') return;
 
       const amt = parseFloat(txn.amount);
       if (isNaN(amt) || !txn.attendeeIds || txn.attendeeIds.length === 0) return;
@@ -347,6 +347,15 @@ export default function App() {
     if (!amount || parseFloat(amount) <= 0) return showNotification("ENTER VALID AMOUNT (> 0)");
     if (attendeeIds.length === 0) return showNotification("SELECT AT LEAST ONE ATTENDEE");
 
+    const currentUserFriend = FRIENDS.find(f => f.email === user.email);
+    const creatorFriendId = currentUserFriend?.id;
+
+    // Approvals: Creator approves automatically. Others pending.
+    const initialApprovals = {};
+    attendeeIds.forEach(id => {
+      initialApprovals[id] = id === creatorFriendId; // true if creator, else false
+    });
+
     try {
       await addDoc(collection(db, 'transactions'), {
         payerId,
@@ -356,15 +365,42 @@ export default function App() {
         timestamp: serverTimestamp(),
         creatorId: user.uid,
         creatorName: user.displayName || user.email,
-        status: 'active'
+        status: 'pending', // DEFAULT STATUS IS NOW PENDING
+        approvals: initialApprovals
       });
       
       setAmount('');
       setDescription('');
-      showNotification("TRANSACTION RECORDED", "success");
+      showNotification("DRAFT CREATED - PENDING APPROVALS", "success");
     } catch (err) {
       console.error("Error adding:", err);
       showNotification("ERROR SAVING: " + err.message);
+    }
+  };
+
+  // --- ACTIONS ---
+  const handleApprove = async (txn) => {
+    if (!user) return;
+    const currentUserFriend = FRIENDS.find(f => f.email === user.email);
+    if (!currentUserFriend) return showNotification("USER NOT LINKED TO FRIEND PROFILE");
+
+    const myId = currentUserFriend.id;
+    const newApprovals = { ...txn.approvals, [myId]: true };
+    
+    // Check if everyone approved
+    // We need to check against attendeeIds. 
+    // If an attendee is NOT in approvals map (e.g. added later), treat as false.
+    const allApproved = txn.attendeeIds.every(id => newApprovals[id] === true);
+    
+    try {
+      await updateDoc(doc(db, 'transactions', txn.id), {
+        [`approvals.${myId}`]: true,
+        status: allApproved ? 'active' : 'pending'
+      });
+      showNotification(allApproved ? "TRANSACTION APPROVED & ACTIVE" : "APPROVAL RECORDED", "success");
+    } catch(err) {
+      console.error(err);
+      showNotification("APPROVAL FAILED: " + err.message);
     }
   };
 
@@ -643,105 +679,189 @@ export default function App() {
 
             {/* HISTORY */}
             <div className="space-y-4">
-               <div className="flex items-center gap-2 mb-4">
-                  <div className="bg-black text-white px-2 py-1 text-xs font-bold">LOG_DATA</div>
-                  <div className="h-0.5 bg-black flex-grow"></div>
-               </div>
+            {/* SEPARATE PENDING AND HISTORY */}
+            {(() => {
+              const pendingTxns = transactions.filter(t => t.status === 'pending');
+              const historyTxns = transactions.filter(t => t.status !== 'pending');
 
-               {transactions.length === 0 ? (
-                 <div className="text-center p-8 border-2 border-dashed border-gray-300 text-gray-300 font-bold">NO DATA FOUND</div>
-               ) : (
-                 transactions.map(txn => {
-                   const payer = FRIENDS.find(f => f.id === txn.payerId);
-                   const isVoid = txn.status === 'void';
-                   const isExpanded = expandedTxnId === txn.id;
+              return (
+                <div className="space-y-8">
+                  
+                  {/* PENDING APPROVALS */}
+                  {pendingTxns.length > 0 && (
+                     <div className="space-y-4">
+                        <div className="flex items-center gap-2 mb-4 animate-pulse">
+                            <div className="bg-[#FFD700] text-black px-2 py-1 text-xs font-bold uppercase flex items-center gap-1">
+                              <Clock size={12} /> PENDING_APPROVALS ({pendingTxns.length})
+                            </div>
+                            <div className="h-0.5 bg-[#FFD700] flex-grow"></div>
+                        </div>
+                        {pendingTxns.map(txn => {
+                          const payer = FRIENDS.find(f => f.id === txn.payerId);
+                          const currentUserFriend = FRIENDS.find(f => f.email === user.email);
+                          
+                          // Am I involved?
+                          const amIInvolved = txn.attendeeIds.includes(currentUserFriend?.id);
+                          // Have I approved? (Only if I am involved)
+                          const haveIApproved = txn.approvals?.[currentUserFriend?.id];
+                          // Am I Creator?
+                          const amICreator = txn.creatorId === user.uid;
 
-                   return (
-                     <div 
-                        key={txn.id} 
-                        onClick={() => setExpandedTxnId(isExpanded ? null : txn.id)}
-                        className={`
-                          group relative border-2 p-4 transition-all cursor-pointer
-                          ${isVoid 
-                            ? 'bg-gray-100 border-gray-300 opacity-60' 
-                            : 'bg-white border-black hover:translate-x-1'
-                          }
-                        `}
-                      >
-                       <div className="flex items-center justify-between">
-                         <div className="flex items-center gap-4">
-                           <div className={`
-                              w-12 h-12 flex items-center justify-center border-2 text-2xl
-                              ${isVoid ? 'bg-gray-200 border-gray-400 grayscale' : 'bg-[#F4F4F0] border-black'}
-                           `}>
-                             {payer?.emoji}
-                           </div>
-                           <div>
-                             <div className={`font-bold uppercase text-sm leading-tight ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
-                               {txn.description} {isVoid && <span className="text-red-500 ml-2 no-underline">[VOID]</span>}
+                          return (
+                            <div key={txn.id} className="bg-white border-2 border-[#FFD700] p-4 relative shadow-[4px_4px_0px_0px_rgba(255,215,0,1)]">
+                              <div className="flex justify-between items-start mb-4">
+                                <div>
+                                  <div className="font-bold uppercase text-lg">{txn.description}</div>
+                                  <div className="text-xs font-bold text-gray-500">
+                                    {payer?.name} PAID ${txn.amount.toFixed(2)} FOR {txn.attendeeIds.length} PEOPLE
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                    <div className="font-black text-xl">${txn.amount.toFixed(2)}</div>
+                                    <div className="text-[10px] font-bold text-gray-400">WAITING FOR APPROVAL</div>
+                                </div>
+                              </div>
+
+                              {/* APPROVAL STATUS GRID */}
+                              <div className="bg-gray-50 p-2 border border-gray-200 mb-4">
+                                <div className="text-[10px] font-bold text-gray-400 uppercase mb-2">Approval Status</div>
+                                <div className="flex flex-wrap gap-2">
+                                  {txn.attendeeIds.map(attId => {
+                                    const friend = FRIENDS.find(f => f.id === attId);
+                                    const isApproved = txn.approvals?.[attId];
+                                    return (
+                                      <div key={attId} className={`flex items-center gap-1 px-2 py-1 border ${isApproved ? 'bg-[#00FF94]/20 border-[#00FF94] text-green-800' : 'bg-white border-gray-300 text-gray-400'} rounded-sm text-xs font-bold`}>
+                                         {isApproved ? <CheckCircle size={10} /> : <div className="w-2.5 h-2.5 rounded-full border border-gray-300"></div>}
+                                         {friend?.name}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-4">
+                                {amIInvolved && !haveIApproved && (
+                                  <Button onClick={() => handleApprove(txn)} className="flex-1" variant="accent">
+                                    <CheckCircle size={16} /> APPROVE TRANSACTION
+                                  </Button>
+                                )}
+                                {amICreator && (
+                                  <button onClick={() => handleDelete(txn.id)} className="text-xs font-bold text-red-500 underline hover:text-red-700">
+                                    DELETE DRAFT
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                     </div>
+                  )}
+
+                  {/* HISTORY */}
+                  <div className="space-y-4">
+                     <div className="flex items-center gap-2 mb-4">
+                        <div className="bg-black text-white px-2 py-1 text-xs font-bold">LOG_DATA</div>
+                        <div className="h-0.5 bg-black flex-grow"></div>
+                     </div>
+
+                     {historyTxns.length === 0 ? (
+                       <div className="text-center p-8 border-2 border-dashed border-gray-300 text-gray-300 font-bold">NO HISTORY FOUND</div>
+                     ) : (
+                       historyTxns.map(txn => {
+                         const payer = FRIENDS.find(f => f.id === txn.payerId);
+                         const isVoid = txn.status === 'void';
+                         const isExpanded = expandedTxnId === txn.id;
+
+                         return (
+                           <div 
+                              key={txn.id} 
+                              onClick={() => setExpandedTxnId(isExpanded ? null : txn.id)}
+                              className={`
+                                group relative border-2 p-4 transition-all cursor-pointer
+                                ${isVoid 
+                                  ? 'bg-gray-100 border-gray-300 opacity-60' 
+                                  : 'bg-white border-black hover:translate-x-1'
+                                }
+                              `}
+                            >
+                             <div className="flex items-center justify-between">
+                               <div className="flex items-center gap-4">
+                                 <div className={`
+                                    w-12 h-12 flex items-center justify-center border-2 text-2xl
+                                    ${isVoid ? 'bg-gray-200 border-gray-400 grayscale' : 'bg-[#F4F4F0] border-black'}
+                                 `}>
+                                   {payer?.emoji}
+                                 </div>
+                                 <div>
+                                   <div className={`font-bold uppercase text-sm leading-tight ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
+                                     {txn.description} {isVoid && <span className="text-red-500 ml-2 no-underline">[VOID]</span>}
+                                   </div>
+                                   <div className="text-xs text-gray-500 font-bold mt-1">
+                                     PAID BY {payer?.name} FOR {txn.attendeeIds?.length} PPL
+                                   </div>
+                                   {txn.creatorName && (
+                                     <div className="text-[10px] text-gray-400 font-bold mt-0.5 uppercase">
+                                       ENTERED BY: {txn.creatorName}
+                                     </div>
+                                   )}
+                                 </div>
+                               </div>
+                               
+                               <div className="flex items-center gap-4">
+                                 <div className={`text-xl font-black ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
+                                   ${txn.amount.toFixed(2)}
+                                 </div>
+                                 
+                                 {/* Action Buttons */}
+                                 <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                                   <button 
+                                     onClick={() => handleToggleStatus(txn.id, txn.status)}
+                                     className={`
+                                       p-2 transition-colors
+                                       ${isVoid ? 'text-gray-400 hover:text-green-600' : 'text-gray-300 hover:text-black'}
+                                     `}
+                                     title={isVoid ? "Restore Transaction" : "Revert/Void Transaction"}
+                                   >
+                                     {isVoid ? <RefreshCw size={16} /> : <RotateCcw size={16} />}
+                                   </button>
+                                   {!isVoid && (
+                                     <button 
+                                       onClick={() => handleDelete(txn.id)}
+                                       className="text-gray-300 hover:text-red-500 transition-colors p-2"
+                                       title="Permanently Delete"
+                                     >
+                                       <Trash2 size={16} />
+                                     </button>
+                                   )}
+                                 </div>
+                               </div>
                              </div>
-                             <div className="text-xs text-gray-500 font-bold mt-1">
-                               PAID BY {payer?.name} FOR {txn.attendeeIds?.length} PPL
-                             </div>
-                             {txn.creatorName && (
-                               <div className="text-[10px] text-gray-400 font-bold mt-0.5 uppercase">
-                                 ENTERED BY: {txn.creatorName}
+                             
+                             {/* Expanded Details */}
+                             {isExpanded && (
+                               <div className="mt-4 pt-4 border-t-2 border-dashed border-gray-200 animate-in slide-in-from-top-2">
+                                 <div className="text-xs font-black uppercase text-gray-400 mb-2">Split Between:</div>
+                                 <div className="flex flex-wrap gap-2">
+                                   {txn.attendeeIds.map(id => {
+                                     const attendee = FRIENDS.find(f => f.id === id);
+                                     return (
+                                       <span key={id} className="inline-flex items-center gap-1 bg-[#F4F4F0] border border-black px-2 py-1 text-xs font-bold rounded-sm">
+                                         <span>{attendee?.emoji}</span>
+                                         <span>{attendee?.name}</span>
+                                       </span>
+                                     );
+                                   })}
+                                 </div>
                                </div>
                              )}
                            </div>
-                         </div>
-                         
-                         <div className="flex items-center gap-4">
-                           <div className={`text-xl font-black ${isVoid ? 'line-through decoration-2 decoration-red-500' : ''}`}>
-                             ${txn.amount.toFixed(2)}
-                           </div>
-                           
-                           {/* Action Buttons */}
-                           <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                             <button 
-                               onClick={() => handleToggleStatus(txn.id, txn.status)}
-                               className={`
-                                 p-2 transition-colors
-                                 ${isVoid ? 'text-gray-400 hover:text-green-600' : 'text-gray-300 hover:text-black'}
-                               `}
-                               title={isVoid ? "Restore Transaction" : "Revert/Void Transaction"}
-                             >
-                               {isVoid ? <RefreshCw size={16} /> : <RotateCcw size={16} />}
-                             </button>
-                             {!isVoid && (
-                               <button 
-                                 onClick={() => handleDelete(txn.id)}
-                                 className="text-gray-300 hover:text-red-500 transition-colors p-2"
-                                 title="Permanently Delete"
-                               >
-                                 <Trash2 size={16} />
-                               </button>
-                             )}
-                           </div>
-                         </div>
-                       </div>
-                       
-                       {/* Expanded Details */}
-                       {isExpanded && (
-                         <div className="mt-4 pt-4 border-t-2 border-dashed border-gray-200 animate-in slide-in-from-top-2">
-                           <div className="text-xs font-black uppercase text-gray-400 mb-2">Split Between:</div>
-                           <div className="flex flex-wrap gap-2">
-                             {txn.attendeeIds.map(id => {
-                               const attendee = FRIENDS.find(f => f.id === id);
-                               return (
-                                 <span key={id} className="inline-flex items-center gap-1 bg-[#F4F4F0] border border-black px-2 py-1 text-xs font-bold rounded-sm">
-                                   <span>{attendee?.emoji}</span>
-                                   <span>{attendee?.name}</span>
-                                 </span>
-                               );
-                             })}
-                           </div>
-                         </div>
-                       )}
-                     </div>
-                   );
-                 })
-               )}
+                         );
+                       })
+                     )}
+                  </div>
+                </div>
+              );
+            })()}
             </div>
           </div>
 
