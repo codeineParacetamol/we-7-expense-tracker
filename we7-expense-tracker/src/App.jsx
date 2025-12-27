@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Trash2, Plus, TrendingDown, TrendingUp, Users, DollarSign, Activity, AlertTriangle, WifiOff, RotateCcw, RefreshCw, X, LogOut, Shield, CheckCircle, Clock } from 'lucide-react';
+import { Trash2, Plus, TrendingDown, TrendingUp, Users, DollarSign, Activity, AlertTriangle, WifiOff, RotateCcw, RefreshCw, X, LogOut, Shield, CheckCircle, Clock, Download, Home, List } from 'lucide-react';
 import { initializeApp } from 'firebase/app';
 import { 
   getAuth, 
@@ -157,7 +157,42 @@ const Notification = ({ message, type = 'error', onClose }) => {
   );
 };
 
-// 6. Login Page
+// 6. Install Modal
+const InstallModal = ({ isOpen, onInstall, onCancel }) => {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 bg-black/80 z-[60] flex items-end sm:items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-300">
+      <div className="w-full max-w-sm bg-white border-2 border-black shadow-[8px_8px_0px_0px_rgba(0,255,148,1)] p-6 animate-in slide-in-from-bottom-10 sm:zoom-in duration-300 relative overflow-hidden">
+        {/* Decorative Background */}
+         <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
+            <Download size={120} />
+         </div>
+
+        <div className="relative z-10">
+          <div className="inline-block bg-[#00FF94] border-2 border-black p-3 rounded-full mb-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+             <Download size={32} />
+          </div>
+          
+          <h3 className="font-mono font-black text-2xl uppercase mb-2">Install App</h3>
+          <p className="font-mono font-bold text-gray-500 mb-6 text-sm">
+            Install ExpenseTracker on your home screen for quick access and offline use.
+          </p>
+          
+          <div className="flex flex-col gap-3">
+            <Button variant="primary" onClick={onInstall} className="w-full py-3 text-lg">
+              INSTALL NOW
+            </Button>
+            <Button variant="ghost" onClick={onCancel} className="w-full text-xs text-gray-400">
+              MAYBE LATER
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// 7. Login Page
 const LoginPage = ({ onGoogleLogin, error }) => {
   return (
     <div className="min-h-screen bg-[#F4F4F0] flex flex-col items-center justify-center p-4 font-mono text-black">
@@ -210,6 +245,30 @@ const LoginPage = ({ onGoogleLogin, error }) => {
   );
 };
 
+// 8. Bottom Navigation
+const BottomNav = ({ activeTab, onTabChange }) => {
+  const tabs = [
+    { id: 'overview', label: 'Overview', icon: <Home size={24} /> },
+    { id: 'add', label: 'Add', icon: <Plus size={24} /> },
+    { id: 'activity', label: 'Activity', icon: <List size={24} /> },
+  ];
+
+  return (
+    <div className="fixed bottom-0 left-0 right-0 bg-white border-t-2 border-black p-2 flex justify-around items-center z-50 md:hidden pb-safe">
+      {tabs.map(tab => (
+        <button
+          key={tab.id}
+          onClick={() => onTabChange(tab.id)}
+          className={`flex flex-col items-center justify-center p-2 w-full transition-colors ${activeTab === tab.id ? 'text-[#00FF94] bg-black' : 'text-gray-400 hover:text-black'}`}
+        >
+          {tab.icon}
+          <span className="text-[10px] font-bold uppercase mt-1">{tab.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
 // --- MAIN APP COMPONENT ---
 
 export default function App() {
@@ -228,6 +287,42 @@ export default function App() {
     onConfirm: () => {} 
   });
   const [expandedTxnId, setExpandedTxnId] = useState(null);
+  
+  // Install Prompt State
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [showInstallModal, setShowInstallModal] = useState(false);
+  
+  // Mobile Nav State
+  const [activeTab, setActiveTab] = useState('overview');
+
+  useEffect(() => {
+    const handler = (e) => {
+      // Prevent the mini-infobar from appearing on mobile
+      e.preventDefault();
+      // Stash the event so it can be triggered later.
+      setDeferredPrompt(e);
+      // Update UI notify the user they can install the PWA
+      setShowInstallModal(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', handler);
+
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) return;
+    // Hide the app provided install promotion
+    setShowInstallModal(false);
+    // Show the install prompt
+    deferredPrompt.prompt();
+    // Wait for the user to respond to the prompt
+    const { outcome } = await deferredPrompt.userChoice;
+    console.log(`User response to the install prompt: ${outcome}`);
+    // We've used the prompt, and can't use it again, throw it away
+    setDeferredPrompt(null);
+  };
+
 
   // Form State
   const [payerId, setPayerId] = useState(FRIENDS[0].id);
@@ -243,7 +338,7 @@ export default function App() {
         if (ALLOWED_EMAILS.includes(u.email)) {
           setUser(u);
           setAuthLoading(false);
-          setLoading(false); 
+          setLoading(false);
         } else {
           try {
             await signOut(auth);
@@ -291,6 +386,9 @@ export default function App() {
         id: doc.id,
         ...doc.data()
       }));
+      
+      // NOTIFICATION LOGIC REMOVED AS PER USER REQUEST
+
       // Sort in memory (Newest first)
       data.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
       setTransactions(data);
@@ -303,7 +401,7 @@ export default function App() {
     });
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, loading, transactions]);
 
   // --- LOGIC: The Engine ---
   const balances = useMemo(() => {
@@ -361,7 +459,7 @@ export default function App() {
         payerId,
         amount: parseFloat(amount),
         attendeeIds,
-        description: description || 'MISC. SUPPLY',
+        description: description || 'NO DESC',
         timestamp: serverTimestamp(),
         creatorId: user.uid,
         creatorName: user.displayName || user.email,
@@ -512,13 +610,21 @@ export default function App() {
         onCancel={() => setModalConfig({ ...modalConfig, isOpen: false })}
       />
 
-      <div className="max-w-4xl mx-auto space-y-8">
+      <InstallModal 
+        isOpen={showInstallModal}
+        onInstall={handleInstallClick}
+        onCancel={() => setShowInstallModal(false)}
+      />
+
+      <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
+
+      <div className="max-w-4xl mx-auto space-y-8 mb-20 md:mb-0">
         
         {/* HEADER */}
         <header className="flex flex-col md:flex-row md:items-end justify-between border-b-4 border-black pb-4 gap-4">
           <div className="flex-1">
             <div className="flex items-center justify-between md:justify-start gap-4 mb-2">
-               <div className="inline-block bg-black text-white px-2 py-1 text-xs font-bold">v2.4.0-AUTH</div>
+               <div className="inline-block bg-black text-white px-2 py-1 text-xs font-bold">v2.5.0</div>
                <button onClick={handleLogout} className="md:hidden text-xs font-bold underline text-red-500">SIGN OUT</button>
             </div>
             <h1 className="text-4xl md:text-6xl font-black tracking-tighter leading-none">
@@ -553,7 +659,7 @@ export default function App() {
 
         {/* HERO: WHO PAYS NEXT */}
         {whoPaysNext && (
-          <section className="relative">
+          <section className={`relative ${activeTab === 'overview' ? 'block' : 'hidden'} md:block`}>
             {/* Background pattern */}
             <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/diagonal-stripes.png')] opacity-10 pointer-events-none"></div>
             
@@ -589,6 +695,7 @@ export default function App() {
           <div className="lg:col-span-7 space-y-8">
             
             {/* TRANSACTION FORM */}
+            <div className={`${activeTab === 'add' ? 'block' : 'hidden'} md:block`}>
             <Card title="// NEW_TRANSACTION" color="bg-white">
               <div className="space-y-6">
                 
@@ -676,9 +783,10 @@ export default function App() {
                 </Button>
               </div>
             </Card>
+            </div>
 
             {/* HISTORY */}
-            <div className="space-y-4">
+            <div className={`space-y-4 ${activeTab === 'activity' ? 'block' : 'hidden'} md:block`}>
             {/* SEPARATE PENDING AND HISTORY */}
             {(() => {
               const pendingTxns = transactions.filter(t => t.status === 'pending');
@@ -867,6 +975,7 @@ export default function App() {
 
           {/* RIGHT COL: LEADERBOARD (4 cols) */}
           <div className="lg:col-span-5 space-y-6">
+            <div className={`${activeTab === 'overview' ? 'block' : 'hidden'} md:block`}>
             <Card title="// LIVE_METRICS" color="bg-[#FFD700]">
               <div className="space-y-3">
                 {balances.map((user, idx) => {
@@ -899,6 +1008,7 @@ export default function App() {
                 POSITIVE = OWED MONEY (RELAX)
               </div>
             </Card>
+            </div>
 
             {/* <div className="bg-black text-[#F4F4F0] p-6 border-2 border-black shadow-[6px_6px_0px_0px_rgba(100,100,100,1)]">
               <h3 className="font-bold uppercase text-[#00FF94] mb-2">// How it works</h3>

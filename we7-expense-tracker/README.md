@@ -1,4 +1,41 @@
-# React + Vite
+# Expense Tracker (PWA)
+
+A Progressive Web App for tracking group expenses with approval workflows and live notifications.
+
+## Features
+- **PWA**: Installable on mobile and desktop.
+- **Approvals**: Transactions require attendee approval.
+- **Notifications**: Live alerts for new expenses.
+- **Offline Capable**: Works offline with basic functionality.
+
+## Development
+
+```bash
+# Install dependencies
+npm install
+
+# Run local development server
+npm run dev
+```
+
+## Deployment
+
+This app is hosted on Firebase Hosting.
+
+### 1. Build the Project
+Generate the production assets (PWA, minified JS/CSS) in the `dist` folder:
+```bash
+npm run build
+```
+
+### 2. Deploy to Firebase
+Push the `dist` folder to the live server:
+```bash
+firebase deploy
+```
+
+**Live URL**: [https://we7-expense-tracker.web.app](https://we7-expense-tracker.web.app)
+
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
