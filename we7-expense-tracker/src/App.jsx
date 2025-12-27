@@ -44,6 +44,15 @@ const auth = getAuth(app);
 const db = getFirestore(app, 'we-7');
 
 // --- CONSTANTS & CONFIG ---
+const ALLOWED_EMAILS = [
+  'adl.slme22@gmail.com',
+  'battlogic.nafas@gmail.com',
+  'sabithmohamed22@gmail.com',
+  'ahmadhatheek@gmail.com',
+  'amdinshaf@gmail.com',
+  'dffafra@gmail.com'
+];
+
 const FRIENDS = [
   { id: 'u1', name: 'INSHAF', emoji: '🤖' },
   { id: 'u2', name: 'AADHIL', emoji: '🥷' },
@@ -228,11 +237,27 @@ export default function App() {
   // --- AUTH & DATA SYNC ---
   useEffect(() => {
     // Listen for auth changes
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      setAuthLoading(false);
-      // If user exists, data loading will start in the next effect
-      if (!u) setLoading(false); 
+    const unsubscribe = onAuthStateChanged(auth, async (u) => {
+      if (u) {
+        if (ALLOWED_EMAILS.includes(u.email)) {
+          setUser(u);
+          setAuthLoading(false);
+          setLoading(false); 
+        } else {
+          try {
+            await signOut(auth);
+          } catch(e) {
+            console.error(e);
+          }
+          setUser(null);
+          setAuthLoading(false);
+          setError("Contact Inshaf to add you");
+        }
+      } else {
+        setUser(null);
+        setAuthLoading(false);
+        setLoading(false);
+      }
     });
     return () => unsubscribe();
   }, []);
